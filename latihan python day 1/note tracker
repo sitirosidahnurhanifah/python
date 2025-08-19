@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Activity Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap');
+        
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f8fafc;
+        }
+        
+        .note-card {
+            transition: all 0.3s ease;
+            background: linear-gradient(135deg, #ffffff 0%, #f9fafb 100%);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+        }
+        
+        .note-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+        }
+        
+        .progress-bar {
+            height: 8px;
+            border-radius: 4px;
+            background-color: #e2e8f0;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            border-radius: 4px;
+            background: linear-gradient(90deg, #4f46e5 0%, #7c3aed 100%);
+            transition: width 0.5s ease;
+        }
+        
+        .checkbox-container input:checked ~ .checkmark {
+            background-color: #4f46e5;
+            border-color: #4f46e5;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gray-50">
+    <div class="container mx-auto px-4 py-8 max-w-4xl">
+        <!-- Header -->
+        <header class="mb-10 text-center">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">Activity Tracker</h1>
+            <p class="text-lg text-gray-600">Catat semua yang sudah kamu kerjakan hari ini</p>
+            
+            <div class="mt-6 flex justify-center">
+                <div class="w-full max-w-lg bg-white rounded-lg shadow-sm p-4">
+                    <div class="flex items-center">
+                        <input 
+                            type="text" 
+                            id="newActivity" 
+                            placeholder="Aktivitas baru..." 
+                            class="flex-grow px-4 py-2 border border-gray-300 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        >
+                        <button 
+                            onclick="addActivity()"
+                            class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-r-lg transition duration-200"
+                        >
+                            Tambah
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Stats Section -->
+        <div class="mb-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="bg-white rounded-lg shadow-sm p-6 text-center">
+                <h3 class="text-sm font-medium text-gray-500">Total Aktivitas</h3>
+                <p id="totalActivities" class="text-3xl font-bold text-gray-800 mt-2">0</p>
+            </div>
+            <div class="bg-white rounded-lg shadow-sm p-6 text-center">
+                <h3 class="text-sm font-medium text-gray-500">Selesai</h3>
+                <p id="completedActivities" class="text-3xl font-bold text-gray-800 mt-2">0</p>
+            </div>
+            <div class="bg-white rounded-lg shadow-sm p-6 text-center">
+                <h3 class="text-sm font-medium text-gray-500">Progress</h3>
+                <div class="progress-bar mt-4">
+                    <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+                </div>
+                <p id="progressPercent" class="text-sm font-medium text-gray-600 mt-2">0%</p>
+            </div>
+        </div>
+
+        <!-- Activities List -->
+        <div class="mb-8">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-semibold text-gray-800">Aktivitas Terkini</h2>
+                <div class="flex space-x-2">
+                    <button 
+                        onclick="filterActivities('all')" 
+                        class="px-3 py-1 text-sm rounded-md bg-indigo-100 text-indigo-700"
+                    >
+                        Semua
+                    </button>
+                    <button 
+                        onclick="filterActivities('completed')" 
+                        class="px-3 py-1 text-sm rounded-md bg-gray-100 text-gray-700"
+                    >
+                        Selesai
+                    </button>
+                    <button 
+                        onclick="filterActivities('pending')" 
+                        class="px-3 py-1 text-sm rounded-md bg-gray-100 text-gray-700"
+                    >
+                        Belum
+                    </button>
+                </div>
+            </div>
+
+            <div id="activitiesContainer" class="space-y-4">
+                <!-- Activities will be dynamically added here -->
+                <div class="text-center py-10 text-gray-400">
+                    <p>Belum ada aktivitas yang dicatat</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Clear Button -->
+        <div class="text-center">
+            <button 
+                onclick="clearAllActivities()"
+                class="text-sm text-red-500 hover:text-red-700 underline"
+            >
+                Hapus Semua Aktivitas
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Initialize activities array
+        let activities = JSON.parse(localStorage.getItem('activities')) || [];
+        let currentFilter = 'all';
+
+        // DOM Elements
+        const activitiesContainer = document.getElementById('activitiesContainer');
+        const newActivityInput = document.getElementById('newActivity');
+        const totalActivitiesElement = document.getElementById('totalActivities');
+        const completedActivitiesElement = document.getElementById('completedActivities');
+        const progressFillElement = document.getElementById('progressFill');
+        const progressPercentElement = document.getElementById('progressPercent');
+
+        // Load activities on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            updateStats();
+            renderActivities();
+        });
+
+        // Add new activity
+        function addActivity() {
+            const activityText = newActivityInput.value.trim();
+            if (!activityText) return;
+
+            const newActivity = {
+                id: Date.now(),
+                text: activityText,
+                completed: false,
+                createdAt: new Date().toISOString()
+            };
+
+            activities.unshift(newActivity);
+            saveActivities();
+            newActivityInput.value = '';
+            updateStats();
+            renderActivities();
+        }
+
+        // Toggle activity completion
+        function toggleActivity(id) {
+            const activity = activities.find(a => a.id === id);
+            if (activity) {
+                activity.completed = !activity.completed;
+                saveActivities();
+                updateStats();
+                renderActivities();
+            }
+        }
+
+        // Delete activity
+        function deleteActivity(id) {
+            activities = activities.filter(a => a.id !== id);
+            saveActivities();
+            updateStats();
+            renderActivities();
+        }
+
+        // Clear all activities
+        function clearAllActivities() {
+            if (confirm('Apakah Anda yakin ingin menghapus semua aktivitas?')) {
+                activities = [];
+                saveActivities();
+                updateStats();
+                renderActivities();
+            }
+        }
+
+        // Filter activities
+        function filterActivities(filter) {
+            currentFilter = filter;
+            renderActivities();
+        }
+
+        // Save activities to localStorage
+        function saveActivities() {
+            localStorage.setItem('activities', JSON.stringify(activities));
+        }
+
+        // Update statistics
+        function updateStats() {
+            const total = activities.length;
+            const completed = activities.filter(a => a.completed).length;
+            const progress = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+            totalActivitiesElement.textContent = total;
+            completedActivitiesElement.textContent = completed;
+            progressFillElement.style.width = `${progress}%`;
+            progressPercentElement.textContent = `${progress}%`;
+        }
+
+        // Render activities based on current filter
+        function renderActivities() {
+            activitiesContainer.innerHTML = '';
+
+            if (activities.length === 0) {
+                activitiesContainer.innerHTML = `
+                    <div class="text-center py-10 text-gray-400">
+                        <p>Belum ada aktivitas yang dicatat</p>
+                    </div>
+                `;
+                return;
+            }
+
+            let filteredActivities = activities;
+            if (currentFilter === 'completed') {
+                filteredActivities = activities.filter(a => a.completed);
+            } else if (currentFilter === 'pending') {
+                filteredActivities = activities.filter(a => !a.completed);
+            }
+
+            if (filteredActivities.length === 0) {
+                activitiesContainer.innerHTML = `
+                    <div class="text-center py-10 text-gray-400">
+                        <p>Tidak ada aktivitas yang sesuai dengan filter</p>
+                    </div>
+                `;
+                return;
+            }
+
+            filteredActivities.forEach(activity => {
+                const date = new Date(activity.createdAt);
+                const formattedDate = date.toLocaleDateString('id-ID', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+
+                activitiesContainer.innerHTML += `
+                    <div class="note-card bg-white rounded-lg shadow-sm p-5 flex items-start border-l-4 ${activity.completed ? 'border-indigo-500' : 'border-gray-200'}">
+                        <div class="checkbox-container mr-3 mt-1">
+                            <label class="flex items-center">
+                                <input 
+                                    type="checkbox" 
+                                    ${activity.completed ? 'checked' : ''}
+                                    onclick="toggleActivity(${activity.id})"
+                                    class="opacity-0 absolute h-5 w-5"
+                                >
+                                <span class="checkmark h-5 w-5 border-2 rounded ${activity.completed ? 'border-indigo-500' : 'border-gray-300'} flex items-center justify-center">
+                                    ${activity.completed ? `
+                                        <svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                                        </svg>
+                                    ` : ''}
+                                </span>
+                            </label>
+                        </div>
+                        <div class="flex-grow">
+                            <div class="flex justify-between items-start">
+                                <p class="${activity.completed ? 'text-gray-500 line-through' : 'text-gray-800'} font-medium">${activity.text}</p>
+                                <button 
+                                    onclick="deleteActivity(${activity.id})"
+                                    class="text-gray-400 hover:text-red-500"
+                                >
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                    </svg>
+                                </button>
+                            </div>
+                            <div class="mt-1 text-xs text-gray-500">
+                                ${formattedDate}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        // Allow adding activity with Enter key
+        newActivityInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                addActivity();
+            }
+        });
+    </script>
+</body>
+</html>
